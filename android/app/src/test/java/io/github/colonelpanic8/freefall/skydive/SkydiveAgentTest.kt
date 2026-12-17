@@ -113,7 +113,7 @@ class SkydiveAgentTest {
             val result = agent.run("Tap") {}
             assertEquals(SessionOutcome.FAILED, result.outcome)
             assertTrue(peer.closed)
-            assertEquals(listOf("Freefall stopped. OpenAI blocked an action."), peer.stopReasons)
+            assertEquals(listOf("OpenAI 已阻止一项操作，会话已停止。"), peer.stopReasons)
             assertEquals(emptyList<PortalCommand>(), peer.inputs)
         }
 

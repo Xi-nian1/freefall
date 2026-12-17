@@ -20,7 +20,7 @@ data class ChatGptAccount(
     val description: String
         get() =
             listOfNotNull(
-                plan?.takeIf { it.isNotBlank() }?.let { "ChatGPT ${it.replaceFirstChar(Char::uppercase)}" } ?: "ChatGPT account",
+                plan?.takeIf { it.isNotBlank() }?.let { "ChatGPT ${it.replaceFirstChar(Char::uppercase)}" } ?: "ChatGPT 账号",
                 email?.takeIf { it.isNotBlank() },
             ).joinToString(" · ")
 }
@@ -59,11 +59,11 @@ class ChatGptAccountStore(
 
     override suspend fun current(): ChatGptTokens =
         mutex.withLock {
-            val tokens = stored() ?: error("Sign in with ChatGPT to use Freefall.")
+            val tokens = stored() ?: error("请登录 ChatGPT 以使用 Freefall。")
             if (tokens.expiresAt == 0L || tokens.expiresAt - now() > REFRESH_MARGIN_MILLIS) return@withLock tokens
             val refreshed =
                 runCatching { login.refresh(tokens) }
-                    .getOrElse { error("That ChatGPT sign-in has expired. Sign in again.") }
+                    .getOrElse { error("ChatGPT 登录已过期，请重新登录。") }
             save(refreshed)
             refreshed
         }

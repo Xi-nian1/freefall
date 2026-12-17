@@ -31,11 +31,11 @@ android {
     buildToolsVersion = "37.0.0"
 
     defaultConfig {
-        applicationId = "io.github.colonelpanic8.freefall"
+        applicationId = "io.github.xi_nian1.freefall.zh"
         minSdk = 24
         targetSdk = 37
-        versionCode = providers.environmentVariable("FREEFALL_VERSION_CODE").orNull?.toInt() ?: 3001
-        versionName = providers.environmentVariable("FREEFALL_VERSION_NAME").orNull ?: "0.8.1-dev"
+        versionCode = providers.environmentVariable("FREEFALL_VERSION_CODE").orNull?.toInt() ?: 8001
+        versionName = providers.environmentVariable("FREEFALL_VERSION_NAME").orNull ?: "0.8.1-zh.1"
     }
 
     if (configuredSigningValues.isNotEmpty()) {

@@ -28,13 +28,13 @@ interface ScreenTransport {
 
 class PortalCommandFailure(
     val detail: String,
-) : Exception("Screen control refused the command: $detail")
+) : Exception("屏幕控制服务拒绝了操作。$detail")
 
 enum class PortalHealth { READY, UNAUTHORIZED, UNREACHABLE }
 
 class CaptureRejected(
     val secure: Boolean,
-) : Exception("Screen capture was rejected.")
+) : Exception("截屏请求被拒绝。")
 
 /** Same-phone loopback HTTP client for Portal. */
 class PortalClient(
@@ -124,8 +124,8 @@ class PortalClient(
                     }
                 Base64.getDecoder().decode(encoded)
             }
-        require(png.size >= 24 && png.copyOfRange(0, 8).contentEquals(PNG_SIGNATURE)) { "Invalid PNG" }
-        require(png.copyOfRange(12, 16).toString(Charsets.US_ASCII) == "IHDR") { "Missing PNG header" }
+        require(png.size >= 24 && png.copyOfRange(0, 8).contentEquals(PNG_SIGNATURE)) { "PNG 图像无效" }
+        require(png.copyOfRange(12, 16).toString(Charsets.US_ASCII) == "IHDR") { "缺少 PNG 文件头" }
         return png
     }
 
@@ -142,7 +142,7 @@ class PortalClient(
         params: JsonObject? = null,
     ): ByteArray {
         val credential = token().trim()
-        check(credential.isNotBlank()) { "Provision the Portal bearer token in Freefall settings." }
+        check(credential.isNotBlank()) { "请在 Freefall 设置中填写 Portal 访问令牌。" }
         val builder = Request.Builder().url(checkNotNull(origin.resolve(path))).header("Authorization", "Bearer $credential")
         if (params != null) builder.post(asciiJson(params).toRequestBody("application/json".toMediaType()))
         val call = http.newCall(builder.build())
@@ -154,7 +154,7 @@ class PortalClient(
                         call: Call,
                         e: IOException,
                     ) {
-                        continuation.resumeWithException(IOException("Portal did not respond on port $port (${e.javaClass.simpleName})"))
+                        continuation.resumeWithException(IOException("Portal 在端口 $port 未响应（${e.javaClass.simpleName}）"))
                     }
 
                     override fun onResponse(
@@ -166,7 +166,7 @@ class PortalClient(
                                 response.use {
                                     check(it.isSuccessful) { "Portal HTTP ${it.code}" }
                                     val source = it.body.source()
-                                    check(!source.request(MAX_RESPONSE_BYTES + 1)) { "Portal response exceeds the byte limit" }
+                                    check(!source.request(MAX_RESPONSE_BYTES + 1)) { "Portal 的响应超过大小限制" }
                                     source.readByteArray()
                                 }
                             },

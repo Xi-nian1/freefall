@@ -60,7 +60,7 @@ internal class AndroidSkydiveSession(
     private val routes: List<ScreenRoute>,
     private val settings: FreefallSettings,
     private val backgroundSince: StateFlow<Long?> = MutableStateFlow(0L),
-    private val microphone: () -> String? = { "This session has no microphone." },
+    private val microphone: () -> String? = { "本次会话未启用麦克风。" },
     private val unavailable: () -> String?,
     private val onOpenApp: (openSettings: Boolean) -> Unit = {},
     private val onEndRequested: () -> Unit = {},
@@ -96,8 +96,8 @@ internal class AndroidSkydiveSession(
     override val microphoneProblem
         get() =
             when {
-                userMuted -> "Microphone muted"
-                else -> silent ?: microphone() ?: "The microphone could not start.".takeIf { factory.screenMicrophoneFailed }
+                userMuted -> "麦克风已静音"
+                else -> silent ?: microphone() ?: "无法启动麦克风。".takeIf { factory.screenMicrophoneFailed }
             }
     override val events get() = peer.events
 
@@ -110,8 +110,8 @@ internal class AndroidSkydiveSession(
     override val overlayProblem: String?
         get() =
             when {
-                backgroundSince.value == null -> "Freefall is open"
-                !overlayPermissionGranted(app) -> "allow Freefall to display over other apps to see drawings"
+                backgroundSince.value == null -> "Freefall 正在前台运行"
+                !overlayPermissionGranted(app) -> "请允许 Freefall 显示在其他应用上层以查看标注"
                 else -> null
             }
 
@@ -174,7 +174,7 @@ internal class AndroidSkydiveSession(
 
     private fun checkScreen() {
         unavailable()?.let { throw SkydiveFailure(it) }
-        if (keyguard.isKeyguardLocked || !power.isInteractive) throw SkydiveFailure("Unlock the phone before using Freefall.")
+        if (keyguard.isKeyguardLocked || !power.isInteractive) throw SkydiveFailure("请先解锁手机。")
     }
 
     override suspend fun connect(goal: String): SkydiveDisplay =
@@ -196,16 +196,16 @@ internal class AndroidSkydiveSession(
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: CaptureRejected) {
-                    if (error.secure) throw SkydiveFailure("The current app protects its screen from capture.")
-                    problems += "${candidate.name} refused screen capture."
+                    if (error.secure) throw SkydiveFailure("当前应用禁止截屏。")
+                    problems += "${candidate.name} 拒绝了截屏请求。"
                 } catch (_: Exception) {
-                    candidate.report("Screen capture failed.")
-                    problems += "${candidate.name} could not capture the screen."
+                    candidate.report("截屏失败。")
+                    problems += "${candidate.name} 无法截取屏幕。"
                 }
             }
-            if (!::route.isInitialized) throw SkydiveFailure("Freefall could not read the screen. ${problems.joinToString(" ")}")
+            if (!::route.isInitialized) throw SkydiveFailure("无法读取屏幕。${problems.joinToString(" ")}")
             silent = microphone()
-            if (goal.isBlank()) silent?.let { throw SkydiveFailure("$it Type a request to start Freefall.") }
+            if (goal.isBlank()) silent?.let { throw SkydiveFailure("$it 请输入文字开始会话。") }
             peer = SkydivePeer(if (silent == null) factory.listeningScreenFactory else factory.screenFactory)
             peer.connect(signaler, goal, display, route.supportsPinch)
             announceListening = goal.isBlank()
@@ -238,21 +238,21 @@ internal class AndroidSkydiveSession(
                         } catch (error: CancellationException) {
                             throw error
                         } catch (error: CaptureRejected) {
-                            if (error.secure) throw SkydiveFailure("This app protects its screen from capture.")
-                            if (missedFrame) throw SkydiveFailure("Portal refused two consecutive screen captures.")
+                            if (error.secure) throw SkydiveFailure("当前应用禁止截屏。")
+                            if (missedFrame) throw SkydiveFailure("Portal 连续两次拒绝截屏。")
                             missedFrame = true
                             frameFor = null
                             delay(400)
                             continue
                         } catch (_: Exception) {
-                            route.report("Screen capture failed.")
-                            throw SkydiveFailure("${route.name} stopped providing screen frames.")
+                            route.report("截屏失败。")
+                            throw SkydiveFailure("${route.name} 已停止提供屏幕画面。")
                         }
                     missedFrame = false
                     frame.use {
                         currentCoroutineContext().ensureActive()
                         checkScreen()
-                        if (it.display != display) throw SkydiveFailure("The display size changed. Start a new Freefall session.")
+                        if (it.display != display) throw SkydiveFailure("屏幕尺寸已变化，请重新开始会话。")
                         if (backgroundSince.value == background && inputGeneration == generation) {
                             detail = video.send(it.bitmap, cursor, peer)
                             sentGeneration = generation
@@ -299,7 +299,7 @@ internal class AndroidSkydiveSession(
             onMuteChanged(problem != null)
             val shown = updateHud(listening = problem == null)
             if (announceListening && (!shown || problem != null)) {
-                val cue = problem ?: "Freefall is listening. Read replies in Freefall or its notification."
+                val cue = problem ?: "正在聆听，可在 Freefall 或通知中查看回复。"
                 Toast.makeText(app, cue, Toast.LENGTH_LONG).show()
             }
             announceListening = false
@@ -344,7 +344,7 @@ internal class AndroidSkydiveSession(
             statusOverride
                 ?: streamProblem
                 ?: serviceLabel
-                ?: if (listening) "Listening" else "Mic off"
+                ?: if (listening) "正在聆听" else "麦克风已关"
         return hud.show(
             status = status,
             tone = tone,
@@ -388,7 +388,7 @@ internal class AndroidSkydiveSession(
                         loadPosition = settings::loadHudPosition,
                         savePosition = settings::saveHudPosition,
                     ).also { hudOverlay = it }
-                keepBannerOnClose = hud.showStopBanner("Freefall stopped", reason, isError = true)
+                keepBannerOnClose = hud.showStopBanner("会话已停止", reason, isError = true)
             } else {
                 Toast.makeText(app, reason, Toast.LENGTH_LONG).show()
             }
@@ -414,16 +414,16 @@ internal class AndroidSkydiveSession(
             lastActionLabel =
                 when (visual) {
                     is InputVisual.Tap -> {
-                        val verb = if (visual.longPress) "Long press" else "Tap"
+                        val verb = if (visual.longPress) "长按" else "点按"
                         "$verb (${visual.at.x}, ${visual.at.y})"
                     }
 
                     is InputVisual.Swipe -> {
-                        "Swipe (${visual.start.x}, ${visual.start.y}) -> (${visual.end.x}, ${visual.end.y})"
+                        "滑动 (${visual.start.x}, ${visual.start.y}) → (${visual.end.x}, ${visual.end.y})"
                     }
 
                     is InputVisual.Pinch -> {
-                        val verb = if (visual.zoomIn) "Zoom in" else "Zoom out"
+                        val verb = if (visual.zoomIn) "放大" else "缩小"
                         val cx = (visual.startA.x + visual.startB.x) / 2
                         val cy = (visual.startA.y + visual.startB.y) / 2
                         "$verb ($cx, $cy)"
@@ -433,9 +433,9 @@ internal class AndroidSkydiveSession(
                 tone = HudTone.ACTING,
                 statusOverride =
                     when (visual) {
-                        is InputVisual.Tap -> if (visual.longPress) "Long pressing" else "Tapping"
-                        is InputVisual.Swipe -> "Swiping"
-                        is InputVisual.Pinch -> if (visual.zoomIn) "Zooming in" else "Zooming out"
+                        is InputVisual.Tap -> if (visual.longPress) "正在长按" else "正在点按"
+                        is InputVisual.Swipe -> "正在滑动"
+                        is InputVisual.Pinch -> if (visual.zoomIn) "正在放大" else "正在缩小"
                     },
             )
         }
@@ -448,10 +448,10 @@ internal class AndroidSkydiveSession(
                 return@withContext null
             }
             overlayProblem?.let { return@withContext it }
-            if (Build.VERSION.SDK_INT < 26) return@withContext "Freefall drawings require Android 8 or later"
+            if (Build.VERSION.SDK_INT < 26) return@withContext "屏幕标注需要 Android 8 或更高版本"
             checkScreen()
-            val layer = ensureInkOverlay() ?: return@withContext "Android refused the drawing overlay"
-            if (layer.apply(ink)) null else "Android refused the drawing overlay"
+            val layer = ensureInkOverlay() ?: return@withContext "Android 未允许显示标注浮层"
+            if (layer.apply(ink)) null else "Android 未允许显示标注浮层"
         }
 
     override fun moveCursor(
@@ -468,8 +468,8 @@ internal class AndroidSkydiveSession(
             withContext(Dispatchers.Main.immediate) {
                 if (Build.VERSION.SDK_INT >= 26 && overlayProblem == null) {
                     activeTone = HudTone.ACTING
-                    lastActionLabel = if (command.method == "keyboard/input") "Typing" else "Key press"
-                    updateHud(tone = HudTone.ACTING, statusOverride = "Typing")
+                    lastActionLabel = if (command.method == "keyboard/input") "正在输入" else "按键"
+                    updateHud(tone = HudTone.ACTING, statusOverride = "正在输入")
                 }
             }
         }

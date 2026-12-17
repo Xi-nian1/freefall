@@ -96,7 +96,7 @@ class SkydiveCommandsTest {
         assertEquals(listOf(InkPoint(120f, 240f), InkPoint(160f, 320f), InkPoint(180f, 320f)), mark.points)
         assertEquals(SkydiveInk.Clear, (parse("""{"type":"annotations.clear"}""") as ScreenCommand.Draw).ink)
         val refused = runCatching { parse("""{"type":"computer.ink","tool":"pen2","points":["+40,+80"]}""") }.exceptionOrNull()
-        assertEquals("a relative point with nothing drawn before it", (refused as SkydiveRejected).reason)
+        assertEquals("相对坐标缺少参考点", (refused as SkydiveRejected).reason)
     }
 
     @Test
@@ -118,9 +118,9 @@ class SkydiveCommandsTest {
         assertEquals(null, stroke.label)
         assertEquals(2304f, stroke.size)
         for ((body, reason) in listOf(
-            """{"type":"computer.ink","tool":"text1","points":["1,2"]}""" to "a label without text",
-            """{"type":"computer.ink","tool":"pen"}""" to "ink without points",
-            """{"type":"computer.ink","tool":"pen","points":["1;2"]}""" to "a point that is not an x,y pair",
+            """{"type":"computer.ink","tool":"text1","points":["1,2"]}""" to "标注缺少文字",
+            """{"type":"computer.ink","tool":"pen"}""" to "标注缺少坐标点",
+            """{"type":"computer.ink","tool":"pen","points":["1;2"]}""" to "坐标点需要一对 x、y 值",
         )) {
             assertEquals(reason, (runCatching { parse(body) }.exceptionOrNull() as SkydiveRejected).reason)
         }

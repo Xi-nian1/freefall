@@ -19,6 +19,7 @@
     <uses-sdk tools:overrideLibrary="rikka.shizuku.api" />
 
     <queries>
+        <package android:name="roro.stellar.manager" />
         <package android:name="moe.shizuku.privileged.api" />
         <intent>
             <action android:name="android.speech.RecognitionService" />

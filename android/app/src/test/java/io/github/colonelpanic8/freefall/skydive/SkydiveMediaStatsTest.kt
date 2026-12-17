@@ -26,12 +26,12 @@ class SkydiveMediaStatsTest {
     @Test
     fun `new microphone samples override stale silence and missing stats cannot prove failure`() {
         val silence = SkydiveMediaStats(5, 10, false)
-        assertEquals("No microphone signal", silence.problem(listening = true, localSignal = false))
+        assertEquals("未检测到麦克风信号", silence.problem(listening = true, localSignal = false))
         assertNull(silence.problem(listening = true, localSignal = true))
         assertNull(SkydiveMediaStats.from(RTCStatsReport(0, emptyMap())).problem(listening = true, localSignal = false))
         val noAudio = silence.copy(sentAudioPackets = 0)
         assertNull(noAudio.problem(listening = false, localSignal = false))
-        assertEquals("No audio sent", noAudio.problem(listening = true, localSignal = true))
-        assertEquals("No video sent", noAudio.copy(sentFrames = 0).problem(listening = false, localSignal = false))
+        assertEquals("未发送音频", noAudio.problem(listening = true, localSignal = true))
+        assertEquals("未发送视频", noAudio.copy(sentFrames = 0).problem(listening = false, localSignal = false))
     }
 }

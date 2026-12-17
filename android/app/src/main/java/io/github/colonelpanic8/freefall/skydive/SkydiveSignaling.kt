@@ -69,12 +69,12 @@ class SkydiveSignaling(
                             if (!response.isSuccessful) {
                                 val reason =
                                     when (response.code) {
-                                        401 -> "Sign in to ChatGPT again."
-                                        403 -> "This ChatGPT account may not have Skydive access."
-                                        429 -> "The account has reached a Skydive usage limit."
-                                        else -> "The experimental service rejected the screen session."
+                                        401 -> "请重新登录 ChatGPT。"
+                                        403 -> "此 ChatGPT 账号可能尚未获得 Skydive 使用权限。"
+                                        429 -> "账号的 Skydive 用量已达上限。"
+                                        else -> "实验性服务拒绝了屏幕会话。"
                                     }
-                                throw SkydiveFailure("Skydive HTTP ${response.code}. $reason")
+                                throw SkydiveFailure("Skydive HTTP ${response.code}，$reason")
                             }
                             val answer =
                                 Json
@@ -82,7 +82,7 @@ class SkydiveSignaling(
                                     .jsonObject
                                     .obj("transport")
                                     ?.str("sdp")
-                            answer?.takeIf { it.isNotBlank() } ?: throw SkydiveFailure("Skydive returned no WebRTC answer.")
+                            answer?.takeIf { it.isNotBlank() } ?: throw SkydiveFailure("Skydive 未返回 WebRTC 应答。")
                         }
                     },
                 )

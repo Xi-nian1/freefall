@@ -62,7 +62,7 @@ class ShizukuControlUserService : IDeviceControl.Stub() {
         timeoutMillis: Long,
     ): Bitmap =
         withAutomation(timeoutMillis) { automation ->
-            val bitmap = automation.takeScreenshot() ?: error("The screen could not be captured")
+            val bitmap = automation.takeScreenshot() ?: error("无法截取屏幕")
             screenSize[0] = bitmap.width
             screenSize[1] = bitmap.height
             ScreenFrame.scaled(bitmap).bitmap
@@ -86,8 +86,8 @@ class ShizukuControlUserService : IDeviceControl.Stub() {
         timeoutMillis: Long,
         block: (UiAutomation) -> T,
     ): T {
-        require(Process.myUid() == SHELL_UID) { "Device control must run as Android's shell user" }
-        require(timeoutMillis in 1..MAX_TIMEOUT_MILLIS) { "Invalid timeout" }
+        require(Process.myUid() == SHELL_UID) { "屏幕控制需要 Android Shell 身份" }
+        require(timeoutMillis in 1..MAX_TIMEOUT_MILLIS) { "超时时间无效" }
         pendingRelease?.cancel(false)
         val identity = Binder.clearCallingIdentity()
         try {
@@ -117,7 +117,7 @@ class ShizukuControlUserService : IDeviceControl.Stub() {
         val current = connection ?: return
         connection = null
         runCatching { UiAutomation::class.java.getMethod("disconnect").invoke(current.automation) }
-            .onFailure { Log.w(TAG, "UiAutomation did not disconnect", it) }
+            .onFailure { Log.w(TAG, "UiAutomation 未能断开", it) }
         current.thread.quitSafely()
     }
 

@@ -66,7 +66,7 @@ internal fun Context.openOverlayPermissionSettings() {
     try {
         startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:$packageName".toUri()))
     } catch (_: ActivityNotFoundException) {
-        Toast.makeText(this, "Allow Freefall to display over other apps in Android settings.", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, "请在 Android 设置中允许 Freefall 显示在其他应用上层。", Toast.LENGTH_LONG).show()
     }
 }
 
@@ -119,23 +119,24 @@ internal fun SettingsSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text("Settings", style = MaterialTheme.typography.titleLarge)
-                TextButton(onClick = onDismiss) { Text("Done") }
+                Text("设置", style = MaterialTheme.typography.titleLarge)
+                TextButton(onClick = onDismiss) { Text("完成") }
             }
 
             // 1. Reasoning effort
-            SectionLabel("REASONING EFFORT", trailing = "from the next session")
+            SectionLabel("推理强度", trailing = "下次会话生效")
             SegmentedRow(
-                options = FreefallSettings.EFFORTS.map { it to it },
+                options = FreefallSettings.EFFORTS.map { it to FreefallSettings.effortLabel(it) },
                 selected = settings.effort,
                 onSelect = onEffortChange,
             )
 
             // 2. Screen control
-            SectionLabel("SCREEN CONTROL")
+            SectionLabel("屏幕控制")
             val primaryBackend = settings.backends.firstOrNull() ?: "shizuku"
+            val manager = screenControl.routes.firstOrNull { it.id == "shizuku" }?.label
             SegmentedRow(
-                options = listOf("shizuku" to "Shizuku first", "portal" to "Portal first"),
+                options = listOf("shizuku" to "优先 ${manager ?: "控制服务"}", "portal" to "优先 Portal"),
                 selected = primaryBackend,
                 onSelect = onPreferredRouteChange,
             )
@@ -157,21 +158,21 @@ internal fun SettingsSheet(
                                 modifier = Modifier.heightIn(min = 40.dp),
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             ) {
-                                Text("Allow Shizuku", style = MaterialTheme.typography.labelLarge)
+                                Text("授权屏幕控制", style = MaterialTheme.typography.labelLarge)
                             }
                             OutlinedButton(
                                 onClick = onOpenShizuku,
                                 modifier = Modifier.heightIn(min = 40.dp),
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             ) {
-                                Text("Open Shizuku", style = MaterialTheme.typography.labelLarge)
+                                Text(managerShortcut(manager), style = MaterialTheme.typography.labelLarge)
                             }
                             OutlinedButton(
                                 onClick = onRestartShizuku,
                                 modifier = Modifier.heightIn(min = 40.dp),
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             ) {
-                                Text("Restart", style = MaterialTheme.typography.labelLarge)
+                                Text("重启助手", style = MaterialTheme.typography.labelLarge)
                             }
                         }
                         OutlinedButton(
@@ -186,7 +187,7 @@ internal fun SettingsSheet(
                     if (showPortalEditor) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Text(
-                            "Local Portal server (127.0.0.1)",
+                            "本机 Portal 服务（127.0.0.1）",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -197,7 +198,7 @@ internal fun SettingsSheet(
                             OutlinedTextField(
                                 value = portalPortText,
                                 onValueChange = { portalPortText = it.filter(Char::isDigit).take(5) },
-                                label = { Text("Port") },
+                                label = { Text("端口") },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 modifier = Modifier.weight(0.35f),
@@ -205,7 +206,7 @@ internal fun SettingsSheet(
                             OutlinedTextField(
                                 value = portalTokenText,
                                 onValueChange = { portalTokenText = it },
-                                label = { Text(if (settings.hasPortalToken) "Replace token" else "Bearer token") },
+                                label = { Text(if (settings.hasPortalToken) "替换令牌" else "访问令牌") },
                                 singleLine = true,
                                 visualTransformation = PasswordVisualTransformation(),
                                 modifier = Modifier.weight(0.65f),
@@ -215,7 +216,7 @@ internal fun SettingsSheet(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.End,
                         ) {
-                            TextButton(onClick = onRefreshRoutes) { Text("Test") }
+                            TextButton(onClick = onRefreshRoutes) { Text("测试") }
                             Button(
                                 onClick = {
                                     val port = portalPortText.toIntOrNull()?.coerceIn(1, 65535) ?: settings.portalPort
@@ -226,7 +227,7 @@ internal fun SettingsSheet(
                                 },
                                 modifier = Modifier.heightIn(min = 40.dp),
                             ) {
-                                Text("Save Portal")
+                                Text("保存 Portal 设置")
                             }
                         }
                     }
@@ -234,7 +235,7 @@ internal fun SettingsSheet(
             }
 
             // 3. Overlay
-            SectionLabel("SKYDIVE OVERLAY")
+            SectionLabel("Skydive 悬浮窗")
             BorderedCard {
                 Column {
                     Row(
@@ -242,23 +243,23 @@ internal fun SettingsSheet(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text("Display over other apps", style = MaterialTheme.typography.titleMedium)
+                            Text("显示在其他应用上层", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                if (canDrawOverlay) "Granted — drawings & HUD pill active" else "Needed for drawings and the HUD pill",
+                                if (canDrawOverlay) "已授权，可显示标注和胶囊" else "显示标注和胶囊需要此权限",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         if (!canDrawOverlay && Build.VERSION.SDK_INT >= 26) {
-                            TextButton(onClick = { context.openOverlayPermissionSettings() }) { Text("Allow") }
+                            TextButton(onClick = { context.openOverlayPermissionSettings() }) { Text("授权") }
                         } else {
                             LeadGlyph(LeadGlyphKind.FILLED, MaterialTheme.colorScheme.primary)
                         }
                     }
                     HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
                     SettingSwitchRow(
-                        title = "Floating HUD pill",
-                        subtitle = "Compact draggable controls over your app",
+                        title = "悬浮胶囊",
+                        subtitle = "可拖动的紧凑控制栏",
                         checked = settings.floatingPill,
                         onCheckedChange = onFloatingPillChange,
                     )
@@ -269,16 +270,16 @@ internal fun SettingsSheet(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text("Rest as", style = MaterialTheme.typography.titleMedium)
+                            Text("闲置样式", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                "How the pill idles after 4 seconds",
+                                "停止操作 4 秒后显示的形状",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         Box(Modifier.fillMaxWidth(0.45f)) {
                             SegmentedRow(
-                                options = listOf("BEAD" to "Bead", "PILL" to "Pill"),
+                                options = listOf("BEAD" to "圆点", "PILL" to "胶囊"),
                                 selected = settings.restMode.name,
                                 onSelect = { onRestModeChange(OverlayRestMode.valueOf(it)) },
                             )
@@ -286,22 +287,22 @@ internal fun SettingsSheet(
                     }
                     HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
                     SettingSwitchRow(
-                        title = "Show Skydive's taps",
-                        subtitle = "Animated tap ripples and swipe trails",
+                        title = "显示点按反馈",
+                        subtitle = "显示点按波纹和滑动轨迹",
                         checked = settings.tapFeedback,
                         onCheckedChange = onTapFeedbackChange,
                     )
                     HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
                     SettingSwitchRow(
-                        title = "Show drawings",
-                        subtitle = "Hide ink and callouts without clearing them",
+                        title = "显示标注",
+                        subtitle = "关闭后暂时隐藏笔迹和标注，内容仍保留",
                         checked = settings.showInk,
                         onCheckedChange = onShowInkChange,
                     )
                     HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
                     SettingSwitchRow(
-                        title = "Clear drawings on stop",
-                        subtitle = "Remove strokes when a session ends",
+                        title = "结束时清除标注",
+                        subtitle = "会话结束后移除所有笔迹",
                         checked = settings.clearOnStop,
                         onCheckedChange = onClearOnStopChange,
                     )
@@ -309,16 +310,16 @@ internal fun SettingsSheet(
             }
 
             // 4. Appearance
-            SectionLabel("APPEARANCE")
+            SectionLabel("外观")
             SegmentedRow(
-                options = listOf("SYSTEM" to "System", "LIGHT" to "Light", "DARK" to "Dark"),
+                options = listOf("SYSTEM" to "跟随系统", "LIGHT" to "浅色", "DARK" to "深色"),
                 selected = settings.themeMode.name,
                 onSelect = { onThemeModeChange(ThemeMode.valueOf(it)) },
             )
 
             // 5. Account
             if (account != null) {
-                SectionLabel("ACCOUNT")
+                SectionLabel("账号")
                 BorderedCard {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -328,7 +329,7 @@ internal fun SettingsSheet(
                         Column(Modifier.weight(1f)) {
                             Text(account.description, style = MaterialTheme.typography.titleMedium)
                             Text(
-                                "ChatGPT subscription · Skydive WebRTC",
+                                "ChatGPT 订阅 · Skydive WebRTC",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -338,7 +339,7 @@ internal fun SettingsSheet(
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                         ) {
-                            Text("Sign out")
+                            Text("退出登录")
                         }
                     }
                 }

@@ -148,13 +148,59 @@ class ShizukuControlHostTest {
             assertEquals(ShizukuControlHost.ALLOWED, host.requestAccess())
         }
 
+    @Test
+    fun `Stellar is recognized when stopped and does not require a second manager`() =
+        runTest {
+            val bridge = FakeShizukuBridge(installed = false, stellar = true, binderAlive = false)
+            val host = ShizukuControlHost(bridge, StandardTestDispatcher(testScheduler), foregroundSurfaceOverride = { true })
+            assertEquals("Stellar", host.managerLabel())
+            assertEquals(listOf("roro.stellar.manager"), bridge.managers().packages())
+            assertEquals(ShizukuControlHost.SERVER_STOPPED, host.requestAccess())
+            assertEquals(0, bridge.opens)
+            assertTrue(host.openShizukuApp())
+            bridge.binderAlive = true
+            assertEquals(ShizukuControlHost.NOT_ALLOWED, host.accessStatus())
+            bridge.granted = true
+            bridge.onBind = { host.onHelperConnected(FakeDeviceControl()) }
+            assertEquals(ShizukuControlHost.ALLOWED, host.requestAccess())
+            bridge.granted = false
+            assertEquals(ShizukuControlHost.NOT_ALLOWED, host.accessStatus())
+        }
+
+    @Test
+    fun `both managers offer launch choices without attributing the live binder to either`() {
+        val managers = ControlManagers(stellar = true, shizuku = true)
+        assertEquals("Stellar / Shizuku", managers.label)
+        assertEquals(listOf("roro.stellar.manager", "moe.shizuku.privileged.api"), managers.packages())
+        assertEquals("Shizuku", ControlManagers(stellar = false, shizuku = true).label)
+        assertTrue(ControlManagers(stellar = false, shizuku = false).packages().isEmpty())
+    }
+
+    @Test
+    fun `non shell and unknown identities cannot start screen control`() =
+        runTest {
+            val bridge = FakeShizukuBridge(installed = false, stellar = true)
+            val host = ShizukuControlHost(bridge, StandardTestDispatcher(testScheduler), foregroundSurfaceOverride = { true })
+            for (uid in listOf(0, -1, 1000)) {
+                bridge.uid = uid
+                assertEquals(ShizukuControlHost.SHELL_REQUIRED, host.unavailableReason())
+                assertEquals(ShizukuControlHost.SHELL_REQUIRED, host.requestAccess())
+                assertEquals(ShizukuControlHost.SHELL_REQUIRED, host.accessStatus())
+            }
+            assertEquals(0, bridge.permissionRequests)
+            assertEquals(0, bridge.opens)
+        }
+
     private class FakeShizukuBridge(
         var installed: Boolean = true,
         var binderAlive: Boolean = true,
         var granted: Boolean = false,
         var preV11: Boolean = false,
+        var stellar: Boolean = false,
+        var uid: Int = 2000,
     ) : ShizukuBridge {
         var permissionRequests = 0
+        var opens = 0
         var unbindCalls = 0
         var onBind: (() -> Unit)? = null
 
@@ -170,9 +216,14 @@ class ShizukuControlHostTest {
             binderDeadCallback = onBinderDead
         }
 
-        override fun isInstalled(): Boolean = installed
+        override fun managers() = ControlManagers(stellar, installed)
 
-        override fun openApp(): Boolean = installed
+        override fun serverUid(): Int = uid
+
+        override fun openApp(): Boolean {
+            opens++
+            return managers().installed
+        }
 
         override fun isPreV11(): Boolean = preV11
 

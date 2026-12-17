@@ -124,9 +124,6 @@ class FreefallController(
                 }
                 mutableSession.value = mutableSession.value.copy(errorBanner = result)
                 Toast.makeText(app, result, Toast.LENGTH_LONG).show()
-                if (result == ShizukuControlHost.SERVER_STOPPED) {
-                    host.openShizukuApp()
-                }
             }
             refreshScreenControl()
         }
@@ -135,8 +132,8 @@ class FreefallController(
     fun openShizukuApp() {
         val host = shizukuHost ?: return
         if (!host.openShizukuApp()) {
-            mutableSession.value = mutableSession.value.copy(errorBanner = ShizukuControlHost.NOT_INSTALLED)
-            Toast.makeText(app, ShizukuControlHost.NOT_INSTALLED, Toast.LENGTH_LONG).show()
+            mutableSession.value = mutableSession.value.copy(errorBanner = ShizukuControlHost.OPEN_FAILED)
+            Toast.makeText(app, ShizukuControlHost.OPEN_FAILED, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -147,7 +144,7 @@ class FreefallController(
             if (outcome.isSuccess) {
                 routeErrors.remove("shizuku")
                 mutableSession.value = mutableSession.value.copy(errorBanner = null)
-                Toast.makeText(app, "Shizuku helper restarted.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(app, "屏幕控制助手已重启。", Toast.LENGTH_SHORT).show()
             } else {
                 val message = outcome.exceptionOrNull()?.message ?: ShizukuControlHost.SERVER_STOPPED
                 routeErrors["shizuku"] = message
@@ -176,14 +173,14 @@ class FreefallController(
             return
         }
         if (!accountStore.signedIn) {
-            mutableSession.value = mutableSession.value.copy(errorBanner = "Sign in to ChatGPT before starting Freefall.")
+            mutableSession.value = mutableSession.value.copy(errorBanner = "请先登录 ChatGPT，再启动 Freefall。")
             return
         }
         mutableSession.value =
             SessionUiState(
                 active = true,
                 phase = SessionPhase.CONNECTING,
-                statusLine = "Starting Freefall…",
+                statusLine = "正在启动 Freefall…",
                 micMuted = !settings.current.liveMic || !hasMicPermission(),
             )
         activeJob =
@@ -193,7 +190,7 @@ class FreefallController(
                     mutableSession.value =
                         SessionUiState(
                             active = false,
-                            errorBanner = "Android did not allow Freefall to run in the background.",
+                            errorBanner = "Android 未允许 Freefall 在后台运行。",
                         )
                     return@launch
                 }
@@ -269,16 +266,16 @@ class FreefallController(
         val paused = backgroundSince.value == null
         val title =
             when {
-                paused -> "Paused · open in Freefall"
-                state.phase == SessionPhase.CONNECTING -> "Connecting · Freefall"
-                state.phase == SessionPhase.ACTING -> "Acting · Freefall"
-                state.micMuted -> "Mic off · Freefall"
-                else -> "Listening · Freefall"
+                paused -> "已暂停 · 返回 Freefall 查看"
+                state.phase == SessionPhase.CONNECTING -> "正在连接 · Freefall"
+                state.phase == SessionPhase.ACTING -> "正在操作 · Freefall"
+                state.micMuted -> "麦克风已关 · Freefall"
+                else -> "正在聆听 · Freefall"
             }
         val details =
             when {
-                paused -> state.latestReply ?: "Sharing paused while Freefall is open."
-                else -> state.latestReply ?: state.statusLine.ifBlank { "Sharing your screen with Skydive." }
+                paused -> state.latestReply ?: "Freefall 在前台时暂停共享。"
+                else -> state.latestReply ?: state.statusLine.ifBlank { "正在与 Skydive 共享屏幕。" }
             }
         return NotificationSnapshot(
             title = title,
@@ -294,9 +291,9 @@ class FreefallController(
 
     private fun microphoneProblem(): String? =
         when {
-            !settings.current.liveMic -> "The microphone is off in Freefall."
-            !hasMicPermission() -> "Allow Freefall to use the microphone."
-            FreefallService.microphoneRefused -> "Android did not allow background microphone access."
+            !settings.current.liveMic -> "Freefall 的麦克风已关闭。"
+            !hasMicPermission() -> "请允许 Freefall 使用麦克风。"
+            FreefallService.microphoneRefused -> "Android 未允许在后台使用麦克风。"
             else -> null
         }
 
@@ -329,7 +326,7 @@ class FreefallController(
             backgroundSince = backgroundSince,
             microphone = ::microphoneProblem,
             unavailable = {
-                if (!accountStore.signedIn) "Freefall stopped because you signed out of ChatGPT." else null
+                if (!accountStore.signedIn) "你已退出 ChatGPT，会话已停止。" else null
             },
             onOpenApp = { openSettings ->
                 val intent =
@@ -349,7 +346,7 @@ class FreefallController(
     private fun portalClient() =
         PortalClient(
             port = settings.current.portalPort,
-            token = { settings.portalToken() ?: error("Save Portal's token in Freefall settings.") },
+            token = { settings.portalToken() ?: error("请在 Freefall 设置中保存 Portal 令牌。") },
             client = portalHttp,
         )
 
@@ -360,30 +357,31 @@ class FreefallController(
 
     private suspend fun portalProblem(): String? =
         when (portalHealth()) {
-            null -> "Save Portal's token in settings to use Portal."
+            null -> "请先在设置中保存 Portal 令牌。"
             PortalHealth.READY -> null
-            PortalHealth.UNAUTHORIZED -> "Portal rejected the saved token."
-            PortalHealth.UNREACHABLE -> "Portal is not responding on 127.0.0.1:${settings.current.portalPort}."
+            PortalHealth.UNAUTHORIZED -> "Portal 拒绝了已保存的令牌。"
+            PortalHealth.UNREACHABLE -> "Portal 在 127.0.0.1:${settings.current.portalPort} 未响应。"
         }
 
     private suspend fun probeShizukuRoute(): ScreenRouteStatus {
         val host = shizukuHost
         if (host == null) {
-            return ScreenRouteStatus("shizuku", "Shizuku", ScreenRouteStatus.Health.SETUP_NEEDED, "Requires Android 11 or later.")
+            return ScreenRouteStatus("shizuku", "Stellar / Shizuku", ScreenRouteStatus.Health.SETUP_NEEDED, "需要 Android 11 或更高版本。")
         }
         val status = host.accessStatus()
+        val label = host.managerLabel()
         val lastErr = routeErrors["shizuku"]
         return when {
             status != ShizukuControlHost.ALLOWED -> {
-                ScreenRouteStatus("shizuku", "Shizuku", ScreenRouteStatus.Health.SETUP_NEEDED, status)
+                ScreenRouteStatus("shizuku", label, ScreenRouteStatus.Health.SETUP_NEEDED, status)
             }
 
             lastErr != null -> {
-                ScreenRouteStatus("shizuku", "Shizuku", ScreenRouteStatus.Health.ERROR, lastErr)
+                ScreenRouteStatus("shizuku", label, ScreenRouteStatus.Health.ERROR, lastErr)
             }
 
             else -> {
-                ScreenRouteStatus("shizuku", "Shizuku", ScreenRouteStatus.Health.READY, status)
+                ScreenRouteStatus("shizuku", label, ScreenRouteStatus.Health.READY, status)
             }
         }
     }
@@ -396,7 +394,7 @@ class FreefallController(
                     "portal",
                     "Portal",
                     ScreenRouteStatus.Health.READY,
-                    "Connected on port ${settings.current.portalPort}.",
+                    "已连接到端口 ${settings.current.portalPort}。",
                 )
             }
 

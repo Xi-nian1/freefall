@@ -56,7 +56,7 @@ internal class SkydiveInkDecoder(
         val text = command.displayText()
         val type = command.str("type")?.substringAfterLast('.')
         val tool = type?.takeIf { it in LABELS } ?: command.str("tool")?.lowercase() ?: if (text == null) "pen" else "text1"
-        val label = if (tool in LABELS || (tool !in STROKES && text != null)) text ?: reject("a label without text") else null
+        val label = if (tool in LABELS || (tool !in STROKES && text != null)) text ?: reject("标注缺少文字") else null
         val decoded =
             try {
                 points(command, positions[tool] ?: last)
@@ -79,13 +79,13 @@ internal class SkydiveInkDecoder(
     ): List<InkPoint> {
         val source =
             command["points"] ?: command["at"] ?: command["origin"] ?: command["point"] ?: command["position"] ?: command["anchor"]
-                ?: command.takeIf { "x" in it && "y" in it } ?: reject("ink without points")
+                ?: command.takeIf { "x" in it && "y" in it } ?: reject("标注缺少坐标点")
         var previous = start
         val decoded =
             pairs(source).map { (x, y) ->
                 InkPoint(axis(x, previous?.x), axis(y, previous?.y)).also { previous = it }
             }
-        if (decoded.isEmpty()) reject("ink without points")
+        if (decoded.isEmpty()) reject("标注缺少坐标点")
         return decoded
     }
 
@@ -99,17 +99,17 @@ internal class SkydiveInkDecoder(
     private fun pair(point: JsonElement): Pair<JsonElement, JsonElement> =
         when (point) {
             is JsonArray -> {
-                if (point.size != 2) reject("a point that is not an x,y pair")
+                if (point.size != 2) reject("坐标点需要一对 x、y 值")
                 point[0] to point[1]
             }
 
             is JsonObject -> {
-                (point["x"] ?: reject("a point without x")) to (point["y"] ?: reject("a point without y"))
+                (point["x"] ?: reject("缺少横坐标")) to (point["y"] ?: reject("缺少纵坐标"))
             }
 
             is JsonPrimitive -> {
                 val parts = point.content.split(',')
-                if (parts.size != 2) reject("a point that is not an x,y pair")
+                if (parts.size != 2) reject("坐标点需要一对 x、y 值")
                 JsonPrimitive(parts[0].trim()) to JsonPrimitive(parts[1].trim())
             }
         }
@@ -124,7 +124,7 @@ internal class SkydiveInkDecoder(
             }
 
             value is JsonObject -> {
-                number(value["absolute"] ?: reject("a coordinate without a value"))
+                number(value["absolute"] ?: reject("坐标值为空"))
             }
 
             value is JsonPrimitive && value.isString && value.content.firstOrNull() in setOf('+', '-') -> {
@@ -136,11 +136,11 @@ internal class SkydiveInkDecoder(
             }
         }
 
-    private fun relative(previous: Float?) = previous ?: reject("a relative point with nothing drawn before it")
+    private fun relative(previous: Float?) = previous ?: reject("相对坐标缺少参考点")
 
     private fun number(value: JsonElement) =
         (value as? JsonPrimitive)?.floatOrNull?.takeIf { it.isFinite() && abs(it) <= 1_000_000f }
-            ?: reject("a coordinate that is not a number")
+            ?: reject("坐标值必须是数字")
 
     private fun reject(reason: String): Nothing = throw SkydiveRejected(reason)
 

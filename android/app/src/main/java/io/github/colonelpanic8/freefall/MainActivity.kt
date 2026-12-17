@@ -41,7 +41,7 @@ class MainActivity : ComponentActivity() {
             permissionRevision++
             if (!waiting) return@registerForActivityResult
             if (!granted && prompt == null) {
-                Toast.makeText(this, "Allow microphone access or type a request to start Freefall.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "请允许使用麦克风，或输入文字开始会话。", Toast.LENGTH_LONG).show()
             } else {
                 freefall.controller.startOrFollowUp(prompt, ::returnToSharedApp)
             }
@@ -169,16 +169,16 @@ class MainActivity : ComponentActivity() {
     private fun launchDictation() {
         dictating = true
         try {
-            dictation.launch("What should Freefall do on your phone?")
+            dictation.launch("想让 Freefall 在手机上做什么？")
         } catch (_: ActivityNotFoundException) {
             dictating = false
-            Toast.makeText(this, "No speech recognition app is installed.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "未安装语音识别应用。", Toast.LENGTH_LONG).show()
         }
     }
 
     private fun returnToSharedApp() {
         if (!isDestroyed && !isFinishing && !moveTaskToBack(true)) {
-            Toast.makeText(this, "Switch to the app you want to share to resume Freefall.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "请切换到想共享的应用以恢复会话。", Toast.LENGTH_LONG).show()
         }
     }
 

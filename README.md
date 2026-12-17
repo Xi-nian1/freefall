@@ -1,3 +1,32 @@
+# Freefall 安卓汉化版
+
+[下载汉化版 APK](https://github.com/Xi-nian1/freefall/releases/latest) · [上游 v0.8.1](https://github.com/colonelpanic8/freefall/releases/tag/v0.8.1) · [MIT 许可](LICENSE)
+
+这是基于 Freefall 0.8.1 的非官方简体中文 Android 版本。翻译了主界面、设置、登录指引、悬浮控件、通知和本地错误提示，并支持从应用内识别和打开 Stellar。沿用原版 Skydive 登录和实时会话，仍需有相应访问资格的 ChatGPT 账号。系统窗口、外部网页和服务端返回的内容可能使用其他语言。
+
+## 安装与使用
+
+1. 在本仓库的 [Releases](https://github.com/Xi-nian1/freefall/releases) 下载签名 APK，核对发布页的 SHA-256 后安装。应用名为「Freefall 汉化版」，包名为 `io.github.xi_nian1.freefall.zh`，使用独立签名，可与原版共存。最低支持 Android 7.0，Stellar / Shizuku 控制需要 Android 11 或更高版本。
+2. 打开应用后，按页面提示使用设备码登录 ChatGPT。设备码只在官方登录页面输入，请勿转发。
+3. 使用 [Stellar](https://github.com/roro2239/Stellar) 时，开启「Shizuku 兼容层」并启动服务，返回应用点「授权屏幕控制」，在管理器中允许「Freefall 汉化版」使用 Shizuku 接口。无需另装 Shizuku。也可以使用原版 Shizuku 或按上游说明配置本机 Portal。
+4. 屏幕控制助手沿用原版的 Shell 身份限制（UID 2000）。可以通过 ADB 启动服务。若使用 Stellar 的「降权激活」，请先了解对其他应用的影响。应用不会代你更改管理器设置。双管理器共存时可选择打开哪一个，实际连接取决于正在运行并提供接口的服务。
+5. 按需允许悬浮窗和麦克风。开始会话后，Skydive 能看到共享的屏幕并在手机上操作。请避开登录、付款、私聊等敏感页面，用完从通知或悬浮窗结束会话。
+
+## 从源码构建
+
+使用 JDK 21、Android SDK Platform 37.1 和 Build Tools 37.0.0。在仓库根目录执行以下命令。
+
+```sh
+cd android
+./gradlew lintDebug testDebugUnitTest assembleRelease
+```
+
+未设置签名环境变量时，生成的 `app/build/outputs/apk/release/app-release-unsigned.apk` 需要自行签名。请妥善保存自己的签名密钥。自行签名的安装包不能直接覆盖本仓库签名的版本。
+
+原作者为 Ivan Malison，项目采用 MIT 许可。本仓库只发行 Android 汉化包。以下为上游项目说明，其中的下载按钮、构建状态、桌面客户端和演示均指向原项目。
+
+---
+
 <div align="center">
 
 <picture>

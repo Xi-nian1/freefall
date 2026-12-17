@@ -160,6 +160,17 @@ class FreefallSettings(
 
     companion object {
         val EFFORTS = listOf("none", "xlow", "low", "medium", "high")
+
+        fun effortLabel(value: String): String =
+            when (value) {
+                "none" -> "关闭"
+                "xlow" -> "极低"
+                "low" -> "低"
+                "medium" -> "中"
+                "high" -> "高"
+                else -> value
+            }
+
         private const val FILE = "freefall.settings"
         private const val KEY_LIVE_MIC = "live_mic"
         private const val KEY_EFFORT = "effort"

@@ -52,13 +52,13 @@ internal object ShizukuPrimitives {
 
             "swipe" -> {
                 val duration = params.int("duration").toLong()
-                require(duration in 1..2_000) { "Invalid swipe duration" }
+                require(duration in 1..2_000) { "滑动时长无效" }
                 gesture(automation, params.int("startX"), params.int("startY"), params.int("endX"), params.int("endY"), duration)
             }
 
             "pinch" -> {
                 val duration = params.int("duration").toLong()
-                require(duration in 1..2_000) { "Invalid pinch duration" }
+                require(duration in 1..2_000) { "缩放时长无效" }
                 pinch(
                     automation,
                     params.int("startAX"),
@@ -75,13 +75,13 @@ internal object ShizukuPrimitives {
 
             "global" -> {
                 val action = params.int("action")
-                require(action in allowedGlobals) { "Unsupported global action" }
-                if (!automation.performGlobalAction(action)) throw Failure("the system refused the action")
+                require(action in allowedGlobals) { "不支持此系统操作" }
+                if (!automation.performGlobalAction(action)) throw Failure("系统拒绝了操作")
             }
 
             "keyboard/key" -> {
                 val code = params.int("key_code")
-                require(code in allowedKeys) { "Unsupported key" }
+                require(code in allowedKeys) { "不支持此按键" }
                 val now = SystemClock.uptimeMillis()
                 key(automation, KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0))
                 key(automation, KeyEvent(now, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, code, 0))
@@ -96,7 +96,7 @@ internal object ShizukuPrimitives {
             }
 
             else -> {
-                throw IllegalArgumentException("Unsupported command")
+                throw IllegalArgumentException("不支持此操作")
             }
         }
     }
@@ -111,7 +111,7 @@ internal object ShizukuPrimitives {
     ) {
         val downTime = SystemClock.uptimeMillis()
         if (!inject(automation, motion(downTime, downTime, MotionEvent.ACTION_DOWN, startX.toFloat(), startY.toFloat()))) {
-            throw Failure("touch was not accepted")
+            throw Failure("触摸未被接受")
         }
         var x = startX.toFloat()
         var y = startY.toFloat()
@@ -129,7 +129,7 @@ internal object ShizukuPrimitives {
             check(inject(automation, motion(downTime, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, x, y)))
         } catch (_: Exception) {
             inject(automation, motion(downTime, SystemClock.uptimeMillis(), MotionEvent.ACTION_CANCEL, x, y))
-            throw Failure("the gesture was only partly delivered")
+            throw Failure("手势仅执行了一部分")
         }
     }
 
@@ -164,7 +164,7 @@ internal object ShizukuPrimitives {
         var activePointers = 0
         val downTime = SystemClock.uptimeMillis()
         if (!inject(automation, multiMotion(downTime, downTime, MotionEvent.ACTION_DOWN, oneProp, arrayOf(pointerCoords(ax, ay))))) {
-            throw Failure("touch was not accepted")
+            throw Failure("触摸未被接受")
         }
         activePointers = 1
         try {
@@ -256,7 +256,7 @@ internal object ShizukuPrimitives {
                     arrayOf(pointerCoords(ax, ay))
                 }
             inject(automation, multiMotion(downTime, SystemClock.uptimeMillis(), MotionEvent.ACTION_CANCEL, cancelProps, cancelCoords))
-            throw Failure("the pinch gesture was only partly delivered")
+            throw Failure("缩放手势仅执行了一部分")
         }
     }
 
@@ -316,7 +316,7 @@ internal object ShizukuPrimitives {
         event: KeyEvent,
     ) {
         val sourced = KeyEvent.changeFlags(event, event.flags).apply { source = InputDevice.SOURCE_KEYBOARD }
-        if (!automation.injectInputEvent(sourced, true)) throw Failure("the key was not accepted")
+        if (!automation.injectInputEvent(sourced, true)) throw Failure("按键未被接受")
     }
 
     private fun input(
@@ -327,17 +327,17 @@ internal object ShizukuPrimitives {
         if (clear) {
             val field =
                 automation.rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable }
-                    ?: throw Failure("no text field is focused")
+                    ?: throw Failure("没有选中的输入框")
             val arguments = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
-            if (!field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments)) throw Failure("the field did not accept new text")
+            if (!field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments)) throw Failure("输入框未接受新文字")
             return
         }
         val events =
             KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD).getEvents(text.toCharArray())
-                ?: throw Failure("these characters cannot be typed")
+                ?: throw Failure("无法输入这些字符")
         for (event in events) {
             val sourced = KeyEvent.changeFlags(event, event.flags).apply { source = InputDevice.SOURCE_KEYBOARD }
-            if (!automation.injectInputEvent(sourced, true)) throw Failure("typing was only partly delivered")
+            if (!automation.injectInputEvent(sourced, true)) throw Failure("仅输入了部分文字")
         }
     }
 

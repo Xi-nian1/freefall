@@ -22,6 +22,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import moe.shizuku.server.IShizukuService
 import java.lang.ref.WeakReference
 
 class ShizukuUnavailableException(
@@ -35,7 +36,9 @@ internal interface ShizukuBridge {
         onBinderReceived: () -> Unit,
     )
 
-    fun isInstalled(): Boolean
+    fun managers(): ControlManagers
+
+    fun serverUid(): Int
 
     fun openApp(): Boolean
 
@@ -54,6 +57,32 @@ internal interface ShizukuBridge {
     fun isServiceAlive(service: IDeviceControl): Boolean = service.asBinder().isBinderAlive
 }
 
+/** Package visibility controls the launch shortcut. Only a live service can report access. */
+internal data class ControlManagers(
+    val stellar: Boolean,
+    val shizuku: Boolean,
+) {
+    val installed: Boolean get() = stellar || shizuku
+    val label: String
+        get() =
+            when {
+                stellar && !shizuku -> "Stellar"
+                shizuku && !stellar -> "Shizuku"
+                else -> "Stellar / Shizuku"
+            }
+
+    fun packages(): List<String> =
+        buildList {
+            if (stellar) add(STELLAR)
+            if (shizuku) add(SHIZUKU)
+        }
+
+    companion object {
+        const val STELLAR = "roro.stellar.manager"
+        const val SHIZUKU = "moe.shizuku.privileged.api"
+    }
+}
+
 @SuppressLint("NewApi")
 private class AndroidShizukuBridge(
     private val applicationContext: Context,
@@ -63,7 +92,7 @@ private class AndroidShizukuBridge(
             .UserServiceArgs(ComponentName(applicationContext.packageName, ShizukuControlUserService::class.java.name))
             .daemon(false)
             .processNameSuffix("device_control")
-            .tag("freefall-device-control")
+            .tag("freefall-zh-device-control")
             .version(2)
 
     private var permissionListener: rikka.shizuku.Shizuku.OnRequestPermissionResultListener? = null
@@ -86,22 +115,30 @@ private class AndroidShizukuBridge(
         rikka.shizuku.Shizuku.addBinderReceivedListenerSticky(checkNotNull(binderReceivedListener))
     }
 
-    override fun isInstalled(): Boolean =
+    private fun installed(name: String): Boolean =
         try {
-            applicationContext.packageManager.getApplicationInfo(SHIZUKU_PACKAGE, 0)
-            true
+            applicationContext.packageManager.getApplicationInfo(name, 0).enabled
         } catch (_: PackageManager.NameNotFoundException) {
             false
         }
 
+    override fun managers() = ControlManagers(installed(ControlManagers.STELLAR), installed(ControlManagers.SHIZUKU))
+
+    override fun serverUid(): Int = runCatching { rikka.shizuku.Shizuku.getUid() }.getOrDefault(-1)
+
     override fun openApp(): Boolean {
+        val intents = managers().packages().mapNotNull(applicationContext.packageManager::getLaunchIntentForPackage)
+        val first = intents.firstOrNull() ?: return false
         val intent =
-            applicationContext.packageManager
-                .getLaunchIntentForPackage(SHIZUKU_PACKAGE)
-                ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                ?: return false
+            if (intents.size == 1) {
+                first
+            } else {
+                Intent
+                    .createChooser(first, "选择控制服务管理器")
+                    .putExtra(Intent.EXTRA_INITIAL_INTENTS, intents.drop(1).toTypedArray())
+            }
         return runCatching {
-            applicationContext.startActivity(intent)
+            applicationContext.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             true
         }.getOrDefault(false)
     }
@@ -110,8 +147,10 @@ private class AndroidShizukuBridge(
 
     override fun pingBinder(): Boolean = runCatching { rikka.shizuku.Shizuku.pingBinder() }.getOrDefault(false)
 
+    // Query the live binder so changes in Stellar's compatibility layer are visible on resume.
     override fun permissionGranted(): Boolean =
-        runCatching { rikka.shizuku.Shizuku.checkSelfPermission() }.getOrNull() == PackageManager.PERMISSION_GRANTED
+        runCatching { IShizukuService.Stub.asInterface(rikka.shizuku.Shizuku.getBinder())?.checkSelfPermission() == true }
+            .getOrDefault(false)
 
     override fun requestPermission(requestCode: Int) {
         rikka.shizuku.Shizuku.requestPermission(requestCode)
@@ -123,10 +162,6 @@ private class AndroidShizukuBridge(
 
     override fun unbindUserService(connection: ServiceConnection) {
         rikka.shizuku.Shizuku.unbindUserService(serviceArgs, connection, true)
-    }
-
-    private companion object {
-        const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
     }
 }
 
@@ -206,13 +241,21 @@ class ShizukuControlHost internal constructor(
         }
     }
 
-    fun openShizukuApp(): Boolean = bridge.openApp()
+    fun openShizukuApp(): Boolean = hasForegroundSurface() && bridge.openApp()
+
+    internal fun managerLabel(): String = bridge.managers().label
+
+    private fun serviceIssue(): String? =
+        when {
+            !bridge.pingBinder() -> if (bridge.managers().installed) SERVER_STOPPED else NOT_INSTALLED
+            bridge.isPreV11() -> UPDATE_SHIZUKU
+            bridge.serverUid() != 2000 -> SHELL_REQUIRED
+            else -> null
+        }
 
     suspend fun unavailableReason(): String? =
         withContext(mainDispatcher) {
-            when {
-                !bridge.pingBinder() -> if (bridge.isInstalled()) SERVER_STOPPED else NOT_INSTALLED
-                bridge.isPreV11() -> UPDATE_SHIZUKU
+            serviceIssue() ?: when {
                 bridge.permissionGranted() -> null
                 permissionDenied -> PERMISSION_DENIED
                 !hasForegroundSurface() -> SURFACE_REQUIRED
@@ -222,12 +265,7 @@ class ShizukuControlHost internal constructor(
 
     suspend fun accessStatus(): String =
         withContext(mainDispatcher) {
-            when {
-                !bridge.pingBinder() -> if (bridge.isInstalled()) SERVER_STOPPED else NOT_INSTALLED
-                bridge.isPreV11() -> UPDATE_SHIZUKU
-                bridge.permissionGranted() -> ALLOWED
-                else -> NOT_ALLOWED
-            }
+            serviceIssue() ?: if (bridge.permissionGranted()) ALLOWED else NOT_ALLOWED
         }
 
     suspend fun requestAccess(): String =
@@ -242,6 +280,7 @@ class ShizukuControlHost internal constructor(
 
     suspend fun restartHelper() {
         withContext(mainDispatcher) {
+            serviceIssue()?.let { throw ShizukuUnavailableException(it) }
             service = null
             pendingBinding?.cancel()
             pendingBinding = null
@@ -285,15 +324,12 @@ class ShizukuControlHost internal constructor(
         }
 
     private suspend fun requireService(interactive: Boolean): IDeviceControl {
-        if (!bridge.pingBinder()) {
-            throw ShizukuUnavailableException(if (bridge.isInstalled()) SERVER_STOPPED else NOT_INSTALLED)
-        }
-        if (bridge.isPreV11()) {
-            throw ShizukuUnavailableException(UPDATE_SHIZUKU)
-        }
+        serviceIssue()?.let { throw ShizukuUnavailableException(it) }
         if (!bridge.permissionGranted()) {
             if (!hasForegroundSurface()) throw ShizukuUnavailableException(SURFACE_REQUIRED)
             if (!requestPermission(replaceExisting = interactive)) throw ShizukuUnavailableException(PERMISSION_DENIED)
+            serviceIssue()?.let { throw ShizukuUnavailableException(it) }
+            if (!bridge.permissionGranted()) throw ShizukuUnavailableException(PERMISSION_DENIED)
         } else {
             permissionDenied = false
         }
@@ -344,14 +380,16 @@ class ShizukuControlHost internal constructor(
     }
 
     companion object {
-        const val NOT_INSTALLED = "Shizuku is not installed. Install and start Shizuku to let Freefall control the screen."
-        const val SERVER_STOPPED = "Shizuku is not running. Start it in Shizuku, then return to Freefall."
-        const val UPDATE_SHIZUKU = "Update Shizuku to version 11 or newer to let Freefall control the screen."
-        const val PERMISSION_DENIED = "Shizuku access was denied. Allow Freefall in Shizuku before trying again."
-        const val SURFACE_REQUIRED = "Open Freefall once to allow Shizuku access."
-        const val HELPER_TIMEOUT = "Shizuku did not start Freefall's helper in time. Restart Shizuku and try again."
-        const val ALLOWED = "Shizuku is running and Freefall is allowed."
-        const val NOT_ALLOWED = "Shizuku is running, but Freefall has not been allowed yet."
+        const val NOT_INSTALLED = "未检测到 Stellar 或 Shizuku。请安装并启动其中一个，或使用本机 Portal。"
+        const val OPEN_FAILED = "无法打开管理器，请手动打开 Stellar 或 Shizuku。"
+        const val SERVER_STOPPED = "尚未连接控制服务。请启动服务，使用 Stellar 时请开启 Shizuku 兼容层，再返回此处。"
+        const val UPDATE_SHIZUKU = "请更新控制服务，屏幕控制需要兼容 Shizuku API 11 或更高版本。"
+        const val SHELL_REQUIRED = "屏幕控制需要 Shell 身份（UID 2000）。请通过 ADB 启动，或在 Stellar 中使用降权激活。也可以使用 Portal。"
+        const val PERMISSION_DENIED = "授权未通过。请在管理器中为 Freefall 汉化版允许 Shizuku 接口。"
+        const val SURFACE_REQUIRED = "请返回 Freefall 授权屏幕控制。"
+        const val HELPER_TIMEOUT = "屏幕控制助手启动超时，请检查控制服务和授权后重试。"
+        const val ALLOWED = "服务已连接，已获 Shell 模式授权。"
+        const val NOT_ALLOWED = "服务已连接。请点“授权屏幕控制”，使用 Stellar 时请允许 Shizuku 接口。"
 
         internal const val PERMISSION_REQUEST_CODE = 62119
         private const val HELPER_EXIT_MILLIS = 300L
